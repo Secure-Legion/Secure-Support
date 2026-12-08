@@ -137,13 +137,13 @@ def get_ticket_by_id():
     if not ticket_id:
         return settings.build_json_report(None, is_error=True, error_string="Invalid ticket ID", return_code=400)
     data = sql.get_ticket_by_ticket_id(ticket_id)
-    del data['ticket_associated_user']
     if data is None:
         return settings.build_json_report(None, is_error=True, error_string="Invalid ticket ID", return_code=400)
     if data['ticket_visibility'] == "private":
         return settings.build_json_report(None, is_error=True, error_string="Unauthorized to view ticket", return_code=401)
-    if data['is_ticket_locked']:
+    if data['ticket_is_locked']:
         return settings.build_json_report(None, is_error=True, error_string="Unauthorized to view ticket", return_code=401)
+    del data['ticket_associated_user']
     return settings.build_json_report(data)
 
 
