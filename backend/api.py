@@ -143,7 +143,7 @@ def get_ticket_by_id():
         return settings.build_json_report(None, is_error=True, error_string="Unauthorized to view ticket", return_code=401)
     if data['ticket_is_locked']:
         return settings.build_json_report(None, is_error=True, error_string="Unauthorized to view ticket", return_code=401)
-    del data['ticket_associated_user']
+    data.pop('ticket_associated_user', None)
     return settings.build_json_report(data)
 
 
