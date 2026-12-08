@@ -1,0 +1,59 @@
+{
+  "clients": {
+    "users": {
+      "user_secret": "...",
+      "user_min_age": 10,
+      "user_max_age": 10
+    },
+    "admins": {
+      "admin_secret": "...",
+      "admin_secret_salt": "...",
+      "admin_token_ttl": 10,
+      "admin_username": "$argon2id$v=...$m=...,t=...,p=...",
+      "admin_password": "$argon2id$v=...$m=...,t=...,p=...",
+      "admin_check_username": "..."
+    },
+    "app": {
+      "secret_key": "...",
+      "max_content_length": 10,
+      "max_form_parts": 10,
+      "max_form_memory_size": 10
+    }
+  },
+  "database": {
+    "name": "...",
+    "username": "...",
+    "password": "...",
+    "port": 27017,
+    "host": "...",
+    "collections": {
+      "tickets": "...",
+      "messages": "...",
+      "attachments": "..."
+    }
+  },
+  "cryptography": {
+    "argon2": {
+      "time_cost": 10,
+      "memory_cost": 10,
+      "parallelism": 10,
+      "hash_len": 10,
+      "salt_len": 10
+    },
+    "file_encryption": {
+      "master_key": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "comments_encryption": {
+      "master_key": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "moderation": {
+    "enabled": true,
+    "censor_titles": true,
+    "censor_descriptions": true,
+    "censor_comments": true
+  },
+  "env": {
+    "stage": "..."
+  }
+}

@@ -1,0 +1,6 @@
+.idea/
+.venv/
+conf.json
+test.py
+test_files/
+__pycache__/
