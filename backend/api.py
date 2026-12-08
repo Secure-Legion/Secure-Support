@@ -9,8 +9,11 @@ import lib.settings as settings
 import lib.connectors.sql as sql
 
 from flask import Flask, request, Blueprint, make_response, g, send_file
-from flask_jwt_extended import JWTManager, create_access_token, create_refresh_token, jwt_required, get_jwt_identity, get_jwt, set_access_cookies, set_refresh_cookies, unset_jwt_cookies
+from flask_limiter import Limiter
+from flask_jwt_extended import JWTManager, create_access_token, create_refresh_token, jwt_required, get_jwt_identity, get_jwt, set_access_cookies, set_refresh_cookies, unset_jwt_cookies, verify_jwt_in_request
 
+
+# The API
 
 conf = settings.load_conf()
 app = Flask(__name__)
@@ -23,17 +26,24 @@ app.config['JWT_ACCESS_TOKEN_EXPIRES'] = datetime.timedelta(hours=conf['clients'
 app.config['JWT_REFRESH_TOKEN_EXPIRES'] = datetime.timedelta(hours=conf['clients']['users']['user_max_age'])
 
 jwt = JWTManager(app)
+# Global rate limiting
+limiter = Limiter(
+    app=app,
+    key_func=lambda: "global",
+    default_limits=["300 per minute"],
+    application_limits=["10000 per minute"],
+    storage_uri="memory://"
+)
 
 public_endpoints = Blueprint('public_endpoints', __name__, url_prefix='/api/v1')
 user_endpoints = Blueprint('user_endpoints', __name__, url_prefix='/user/api/v1')
 admin_endpoints = Blueprint('admin_endpoints', __name__, url_prefix='/admin/api/v1')
 
 
-def default_user_limits():
-    pass
-
-
 def verify_admin_user(token):
+    """
+    Verifies an admin token
+    """
     if token is None:
         return False
     good_token = settings.verify_admin_token(token)
@@ -43,6 +53,9 @@ def verify_admin_user(token):
 
 
 def admin_required():
+    """
+    Provides a wrapper so we can set @admin_required() to endpoints
+    """
     def decorator(fn):
         @wraps(fn)
         def wrapper(*args, **kwargs):
@@ -61,8 +74,16 @@ def admin_required():
     return decorator
 
 
+@app.errorhandler(429)
+def rate_limit_exceeded(error):
+    return settings.build_json_report(None, is_error=True, error_string="Rate limit exceeded. Please try again", return_code=429)
+
+
 @app.after_request
 def apply_security_headers(response):
+    """
+    Applies security headers to the APIs response
+    """
     # completely prevent caching by adding headers
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
@@ -443,6 +464,7 @@ def leave_user_comment():
 
 
 @admin_endpoints.route("/login", methods=["POST"])
+@limiter.limit("3 per minute")
 def admin_user_login():
     data = request.get_json(force=True, silent=True) or {}
     conf = settings.load_conf()
@@ -462,6 +484,7 @@ def admin_user_login():
 
 @admin_endpoints.route("/view/all", methods=["POST"])
 @admin_required()
+@limiter.limit("50 per second")
 def view_all_data():
     data = request.get_json(force=True, silent=True) or {}
     view_type = data.get('type', None)
@@ -484,6 +507,7 @@ def view_all_data():
 
 @admin_endpoints.route("/ticket/comment", methods=["POST"])
 @admin_required()
+@limiter.limit("40 per minute")
 def admin_post_comment():
     data = request.get_json(force=True, silent=True) or {}
     ticket_id = data.get('ticket_id', None)
@@ -508,6 +532,7 @@ def admin_post_comment():
 
 @admin_endpoints.route("/ticket/lock", methods=["POST"])
 @admin_required()
+@limiter.limit("15 per minute")
 def admin_lock_ticket():
     data = request.get_json(force=True, silent=True) or {}
     ticket_id = data.get('ticket_id', None)
@@ -525,6 +550,7 @@ def admin_lock_ticket():
 
 @admin_endpoints.route("/ticket/unlock", methods=["POST"])
 @admin_required()
+@limiter.limit("15 per minute")
 def admin_unlock_ticket():
     data = request.get_json(force=True, silent=True) or {}
     ticket_id = data.get('ticket_id', None)
@@ -544,6 +570,7 @@ def admin_unlock_ticket():
 
 @admin_endpoints.route("/ticket/tags", methods=["POST"])
 @admin_required()
+@limiter.limit("15 per minute")
 def admin_add_and_remove_tags():
     data = request.get_json(force=True, silent=True) or {}
     ticket_id = data.get('ticket_id', None)
@@ -570,6 +597,7 @@ def admin_add_and_remove_tags():
 
 @admin_endpoints.route("/ticket/wipe", methods=["POST"])
 @admin_required()
+@limiter.limit("15 per minute")
 def admin_wipe_ticket():
     data = request.get_json(force=True, silent=True) or {}
     ticket_id = data.get('ticket_id', None)

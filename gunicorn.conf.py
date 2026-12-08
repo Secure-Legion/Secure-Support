@@ -8,6 +8,7 @@ import lib.settings as settings
 STAGE = settings.load_conf()['env']['stage']
 
 
+# removes all production logging
 accesslog = "-" if STAGE == "dev" else None
 errorlog = "-" if STAGE == "dev" else os.devnull
 loglevel = "debug" if STAGE == "dev" else "critical"

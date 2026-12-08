@@ -1,5 +1,10 @@
 class PrivacyMiddleWare(object):
 
+    """
+    This middleware object allows us to add a layer of privacy
+    to the Flask API by removing headers that we don't need to keep.
+    """
+
     ALLOWED_HEADERS = frozenset({
         "HTTP_HOST",
         "HTTP_AUTHORIZATION",

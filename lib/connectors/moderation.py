@@ -4,6 +4,10 @@ import unicodedata
 
 class ContentFilter(object):
 
+    """
+    Creates a content filter object that allows us to block and replace words characters with "*"
+    """
+
     seperator = r"[\s._\-*~|/\\]{0,3}"
 
     def __init__(self, blocked_words):

@@ -21,6 +21,9 @@ CLOCK_TIMESTAMP = re.compile(
 
 
 def sanitize_timestamp(text):
+    """
+    Replaces a timestamp with an elapsed timeframe in milliseconds
+    """
     timestamps = {m.group(): settings.parse_timestamp_value(m.group()) for m in ABSOLUTE_TIMESTAMP.finditer(text)}
     baseline = min((t for t in timestamps.values() if t is not None), default=None)
 
@@ -37,6 +40,9 @@ def sanitize_timestamp(text):
     segment = 1
 
     def replace_clock(match):
+        """
+        Replaces the clock representation of a timestamp ([M-D-Y H:M:S])
+        """
         nonlocal baseline, previous, segment
 
         value = match.group(1)
@@ -58,12 +64,18 @@ def sanitize_timestamp(text):
 
 
 def sanitize_debug_logs(data):
+    """
+    Sanitizes the debug logs you upload before storage
+    """
     text = data.decode("utf-8")
     text = sanitize_timestamp(text)
     return text.encode("utf-8")
 
 
 def sanitize_attachment(fh):
+    """
+    Removes metadata from images and tries to sanitize text files that are uploaded as well
+    """
     fh.stream.seek(0)
     data = fh.stream.read(settings.MAX_FILE_SIZE_PER_FILE + 1)
     if not data or len(data) > settings.MAX_FILE_SIZE_PER_FILE:
