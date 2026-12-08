@@ -17,7 +17,8 @@ from mongo_secure.sanitizer import replace_blocked_mongo_operators
 # I'm not commenting all of this due to the nature of it, but this is the database schema.
 # It uses NoSQL Mongodb and allows a lot of functionality internally to the database.
 #
-# For security it sanitizes the arguments given to it before being inserted.
+# For security, it sanitizes all the arguments given to the functions before being inserted
+# into the database.
 
 
 def get_client():

@@ -17,16 +17,34 @@ from flask_jwt_extended import JWTManager, create_access_token, create_refresh_t
 
 conf = settings.load_conf()
 app = Flask(__name__)
+
+# The forms can have a max of 12 parts
 app.config["MAX_FORM_PARTS"] = 12
+
+# JWT secret is configurable by infrastructure admins
 app.config['JWT_SECRET_KEY'] = conf['clients']['users']['user_secret']
+
+# Acceptable locations for the tokens to be
 app.config["JWT_TOKEN_LOCATION"] = ["headers", "cookies"]
+
+# Max file size that is acceptable by the API
 app.config["MAX_CONTENT_LENGTH"] = settings.MAX_FILE_SIZE_PER_FILE
+
+# Max form size is 64MB total. This provides about 28MB of buffer between max file sizes and max
+# form sizes so we should never run into any issues with uploads.
 app.config["MAX_FORM_MEMORY_SIZE"] = 64 * 1024 * 1024
+
+# We provide a refresh token, but there is no refresh endpoint, this forces the token to expire at
+# the configured time, and acts as a sort of honeypot for people trying to replay JWT tokens or
+# create fake ones.
 app.config['JWT_ACCESS_TOKEN_EXPIRES'] = datetime.timedelta(hours=conf['clients']['users']['user_min_age'])
 app.config['JWT_REFRESH_TOKEN_EXPIRES'] = datetime.timedelta(hours=conf['clients']['users']['user_max_age'])
 
 jwt = JWTManager(app)
-# Global rate limiting
+
+# Global rate limiting, this makes it so that we don't have to touch IP addresses or put data into
+# Redis or async systems for more complexity. We can store everything into memory and have a single
+# global limiter to enforce rate limiting throughout the entire app
 limiter = Limiter(
     app=app,
     key_func=lambda: "global",
@@ -76,6 +94,9 @@ def admin_required():
 
 @app.errorhandler(429)
 def rate_limit_exceeded(error):
+    """
+    Handles rate limit 429 status codes
+    """
     return settings.build_json_report(None, is_error=True, error_string="Rate limit exceeded. Please try again", return_code=429)
 
 
@@ -620,3 +641,48 @@ def admin_wipe_ticket():
         "ticket_comments_wiped": comments_wiped
     })
 
+
+@admin_endpoints.route("/ticket/access", methods=["GET"])
+@admin_required()
+@limiter.limit("50 per minute")
+def admin_get_ticket():
+    ticket_id = request.args.get("ticket_id", None)
+    if ticket_id is None:
+        return settings.build_json_report(None, is_error=True, error_string="Invalid ticket id", return_code=400)
+    ticket_exists = sql.get_ticket_by_ticket_id(ticket_id)
+    if ticket_exists is None:
+        return settings.build_json_report(None, is_error=True, error_string="Invalid ticket id", return_code=400)
+    ticket_comments = sql.get_comments_by_ticket_id(ticket_id)
+    return settings.build_json_report({"ticket": ticket_exists, "comments": ticket_comments})
+
+
+@admin_endpoints.route("/ticket/files", methods=["POST"])
+@admin_required()
+@limiter.limit("50 per minute")
+def admin_get_ticket_file():
+    data = request.get_json(force=True, silent=True) or {}
+    ticket_id = data.get('ticket_id', None)
+    if ticket_id is None:
+        return settings.build_json_report(None, is_error=True, error_string="Ticket ID not found", return_code=400)
+    ticket_data = sql.get_ticket_by_ticket_id(ticket_id)
+    if ticket_data is None:
+        return settings.build_json_report(None, is_error=True, error_string="Ticket not found", return_code=400)
+    attachment_id = data.get('attachment_id', None)
+    if attachment_id is None:
+        return settings.build_json_report(None, is_error=True, error_string="Attachment ID not found", return_code=400)
+    attachment = sql.get_ticket_attachment(attachment_id, ticket_id)
+    if attachment is None:
+        return settings.build_json_report(None, is_error=True, error_string="Attachment not found", return_code=404)
+    response = send_file(
+        BytesIO(attachment['data']),
+        mimetype=attachment['content_type'],
+        as_attachment=True,
+        download_name=attachment['filename'],
+        conditional=False,
+        etag=False,
+    )
+    response.headers['Cache-Control'] = "no-store"
+    response.headers['Pragma'] = "no-cache"
+    response.headers['Expires'] = "-1"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
