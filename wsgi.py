@@ -20,7 +20,7 @@ app.register_blueprint(api.admin_endpoints)
 CORS(
     app,
     resources={
-        r"^/api/.*$": {
+        r"^/(?:user/|admin/)?api/.*$": {
             "origins": r"^https://(?:[a-zA-Z0-9-]+\.)*securelegion\.org$"
         }
     },
