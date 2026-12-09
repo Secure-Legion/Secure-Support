@@ -58,6 +58,29 @@ user_endpoints = Blueprint('user_endpoints', __name__, url_prefix='/user/api/v1'
 admin_endpoints = Blueprint('admin_endpoints', __name__, url_prefix='/admin/api/v1')
 
 
+def get_admin_id():
+    if hasattr(g, "admin_id"):
+        return g.admin_id
+    g.admin_id = None
+    auth = request.headers.get("Authorization", "")
+    if not auth.startswith("Bearer "):
+        return None
+    token = auth[7:].strip()
+    if not token:
+        return None
+    admin_id = settings.verify_admin_token(token)
+    if admin_id:
+        g.admin_id = admin_id
+    return g.admin_id
+
+
+def admin_limiter():
+    admin_id = get_admin_id()
+    if not admin_id:
+        return "admin:unauthenticated"
+    return f"admin:{admin_id}"
+
+
 def verify_admin_user(token):
     """
     Verifies an admin token
@@ -77,16 +100,14 @@ def admin_required():
     def decorator(fn):
         @wraps(fn)
         def wrapper(*args, **kwargs):
-            auth = request.headers.get("Authorization", "")
-            if not auth.startswith("Bearer "):
-                return settings.build_json_report(None, is_error=True, error_string="Missing authorization", return_code=401)
-            token = auth[7:].strip()
-            if not token:
-                return settings.build_json_report(None, is_error=True, error_string="Invalid authorization", return_code=401)
-            admin_id = settings.verify_admin_token(token)
+            admin_id = get_admin_id()
             if not admin_id:
-                return settings.build_json_report(None, is_error=True, error_string="Invalid authorization", return_code=401)
-            g.admin_id = admin_id
+                return settings.build_json_report(
+                    None,
+                    is_error=True,
+                    error_string="Invalid authorization",
+                    return_code=401
+                )
             return fn(*args, **kwargs)
         return wrapper
     return decorator
@@ -486,7 +507,7 @@ def leave_user_comment():
 
 
 @admin_endpoints.route("/login", methods=["POST"])
-@limiter.limit("3 per minute")
+@limiter.limit("3 per minute", key_func=admin_limiter)
 def admin_user_login():
     data = request.get_json(force=True, silent=True) or {}
     conf = settings.load_conf()
@@ -506,7 +527,7 @@ def admin_user_login():
 
 @admin_endpoints.route("/view/all", methods=["POST"])
 @admin_required()
-@limiter.limit("50 per second")
+@limiter.limit("50 per second", key_func=admin_limiter)
 def view_all_data():
     data = request.get_json(force=True, silent=True) or {}
     view_type = data.get('type', None)
@@ -529,7 +550,7 @@ def view_all_data():
 
 @admin_endpoints.route("/ticket/comment", methods=["POST"])
 @admin_required()
-@limiter.limit("40 per minute")
+@limiter.limit("40 per minute", key_func=admin_limiter)
 def admin_post_comment():
     data = request.get_json(force=True, silent=True) or {}
     ticket_id = data.get('ticket_id', None)
@@ -554,7 +575,7 @@ def admin_post_comment():
 
 @admin_endpoints.route("/ticket/lock", methods=["POST"])
 @admin_required()
-@limiter.limit("15 per minute")
+@limiter.limit("15 per minute", key_func=admin_limiter)
 def admin_lock_ticket():
     data = request.get_json(force=True, silent=True) or {}
     ticket_id = data.get('ticket_id', None)
@@ -572,7 +593,7 @@ def admin_lock_ticket():
 
 @admin_endpoints.route("/ticket/unlock", methods=["POST"])
 @admin_required()
-@limiter.limit("15 per minute")
+@limiter.limit("15 per minute", key_func=admin_limiter)
 def admin_unlock_ticket():
     data = request.get_json(force=True, silent=True) or {}
     ticket_id = data.get('ticket_id', None)
@@ -592,7 +613,7 @@ def admin_unlock_ticket():
 
 @admin_endpoints.route("/ticket/tags", methods=["POST"])
 @admin_required()
-@limiter.limit("15 per minute")
+@limiter.limit("15 per minute", key_func=admin_limiter)
 def admin_add_and_remove_tags():
     data = request.get_json(force=True, silent=True) or {}
     ticket_id = data.get('ticket_id', None)
@@ -619,7 +640,7 @@ def admin_add_and_remove_tags():
 
 @admin_endpoints.route("/ticket/wipe", methods=["POST"])
 @admin_required()
-@limiter.limit("15 per minute")
+@limiter.limit("15 per minute", key_func=admin_limiter)
 def admin_wipe_ticket():
     data = request.get_json(force=True, silent=True) or {}
     ticket_id = data.get('ticket_id', None)
@@ -645,7 +666,7 @@ def admin_wipe_ticket():
 
 @admin_endpoints.route("/ticket/access", methods=["GET"])
 @admin_required()
-@limiter.limit("50 per minute")
+@limiter.limit("50 per minute", key_func=admin_limiter)
 def admin_get_ticket():
     ticket_id = request.args.get("ticket_id", None)
     if ticket_id is None:
@@ -659,7 +680,7 @@ def admin_get_ticket():
 
 @admin_endpoints.route("/ticket/files", methods=["POST"])
 @admin_required()
-@limiter.limit("50 per minute")
+@limiter.limit("50 per minute", key_func=admin_limiter)
 def admin_get_ticket_file():
     data = request.get_json(force=True, silent=True) or {}
     ticket_id = data.get('ticket_id', None)
@@ -687,3 +708,40 @@ def admin_get_ticket_file():
     response.headers['Expires'] = "-1"
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response
+
+
+@admin_endpoints.route("/ticket/visibility", methods=["POST"])
+@admin_required()
+@limiter.limit("50 per minute", key_func=admin_limiter)
+def admin_change_ticket_visibility():
+    data = request.get_json(force=True, silent=True) or {}
+    ticket_id = data.get('ticket_id', None)
+    if ticket_id is None:
+        return settings.build_json_report(None, is_error=True, error_string="Invalid ticket id", return_code=400)
+    ticket_exists = sql.get_ticket_by_ticket_id(ticket_id)
+    if ticket_exists is None:
+        return settings.build_json_report(None, is_error=True, error_string="Invalid ticket id", return_code=400)
+    if ticket_exists['ticket_is_locked']:
+        return settings.build_json_report(None, is_error=True, error_string="Cannot change ticket status on locked tickets", return_code=400)
+    visibility = data.get('visibility', None)
+    if visibility is None:
+        return settings.build_json_report(None, is_error=True, error_string="Invalid visibility", return_code=400)
+    if visibility not in ["private", "public"]:
+        return settings.build_json_report(None, is_error=True, error_string="Invalid visibility", return_code=400)
+    current_visibility = ticket_exists['ticket_visibility']
+    if current_visibility == visibility:
+        return settings.build_json_report(None, is_error=True, error_string="Ticket visibility is already the requested", return_code=400)
+    title = ticket_exists['ticket_title']
+    description = ticket_exists['ticket_description']
+    is_updated = sql.update_ticket(
+        ticket_id,
+        title,
+        description,
+        visibility,
+        actor="admin",
+        event="secure.admin.ticket.update"
+    )
+    if is_updated:
+        return settings.build_json_report({"updated": True})
+    else:
+        return settings.build_json_report(None, is_error=True, error_string="Unable to update ticket", return_code=400)
