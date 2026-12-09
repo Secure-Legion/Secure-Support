@@ -172,7 +172,7 @@ def get_ticket_by_id():
 def create_user_ticket():
     title = request.form.get('title', '').strip()
     description = request.form.get('description', '').strip()
-    ticket_password = request.form.get('ticket_password', '').strip()
+    ticket_password = request.form.get('ticket_password', '')
     visibility = request.form.get('visibility', '').strip()
     device_type = request.form.get("device_type", '').strip()
     files = request.files.getlist('files')
@@ -181,6 +181,7 @@ def create_user_ticket():
         return settings.build_json_report(None, is_error=True, error_string="Invalid ticket title, title must be under 250 characters and cannot be empty", return_code=400)
     if not description or len(description) > 500000:
         return settings.build_json_report(None, is_error=True, error_string="Invalid ticket description, description must be under 500,000 characters and cannot be empty", return_code=400)
+    # Password must be at least 12 bytes to be considered 'secure' enough
     if not ticket_password or len(ticket_password.encode("utf-8")) > 1024 or len(ticket_password.encode("utf-8")) < 12:
         return settings.build_json_report(None, is_error=True, error_string="Invalid ticket password, the password must be over 12 char, cannot be empty, and less than 1,024 characters", return_code=400)
     if visibility not in {'public', 'private'}:
