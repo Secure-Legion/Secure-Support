@@ -59,6 +59,10 @@ admin_endpoints = Blueprint('admin_endpoints', __name__, url_prefix='/admin/api/
 
 
 def get_admin_id():
+    """
+    get the admin_id assigned when an admin logs into the administrative dashboard
+    and set it in g
+    """
     if hasattr(g, "admin_id"):
         return g.admin_id
     g.admin_id = None
@@ -75,6 +79,9 @@ def get_admin_id():
 
 
 def admin_limiter():
+    """
+    limit administrator requests
+    """
     admin_id = get_admin_id()
     if not admin_id:
         return "admin:unauthenticated"
